@@ -593,6 +593,8 @@ class Tray:
         u32.CreateWindowExW.restype = W.HWND
         u32.LoadIconW.argtypes = [W.HINSTANCE, W.LPVOID]
         u32.LoadIconW.restype = W.HICON
+        u32.LoadImageW.argtypes = [W.HINSTANCE, W.LPCWSTR, W.UINT, ctypes.c_int, ctypes.c_int, W.UINT]
+        u32.LoadImageW.restype = W.HICON
         u32.CreatePopupMenu.restype = W.HMENU
         u32.AppendMenuW.argtypes = [W.HMENU, W.UINT, ctypes.c_size_t, W.LPCWSTR]
         u32.TrackPopupMenu.argtypes = [W.HMENU, W.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.HWND, W.LPVOID]
@@ -658,7 +660,9 @@ class Tray:
         self.hwnd = u32.CreateWindowExW(0, "KiyoObservatoryTray", "KIYO // OBSERVATORY", 0, 0, 0, 0, 0, None, None, hinst, None)
         nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
         nid.hWnd, nid.uID, nid.uFlags, nid.uCallbackMessage = self.hwnd, 1, NIF_MESSAGE | NIF_ICON | NIF_TIP, WM_TRAY
-        nid.hIcon = u32.LoadIconW(None, 32512)   # IDI_APPLICATION（Windows の標準のアイコン）
+        # 自分のアイコン（IMAGE_ICON・小さいアイコンの大きさ・LR_LOADFROMFILE）。読めなければ Windows の標準のアイコン
+        nid.hIcon = (u32.LoadImageW(None, paths.res("icon.ico"), 1, u32.GetSystemMetrics(49), u32.GetSystemMetrics(50), 0x10)
+                     or u32.LoadIconW(None, 32512))
         nid.szTip = tt("KIYO // OBSERVATORY（右クリックで開く・終了）")
         sh32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid))
         self.ready.set()
@@ -691,8 +695,11 @@ def already_running(port):
         return False
 
 
+CMD = os.path.basename(sys.executable) if paths.FROZEN else "py observatory.py"   # 知らせに出す、起動のしかた
+
+
 def usage():
-    return "\n".join(["KIYO // OBSERVATORY v4", "  py observatory.py [--port N] [--no-browser] [--browser] [--no-tray]",
+    return "\n".join(["KIYO // OBSERVATORY v4", f"  {CMD} [--port N] [--no-browser] [--browser] [--no-tray]",
                       "  --port N      " + tt("待ち受けの番号（既定 8766）"), "  --no-browser  " + tt("窓を自動で開かない"),
                       "  --browser     " + tt("Chrome の専用の窓でなく、いつものブラウザで開く"), "  --no-tray     " + tt("トレイのアイコンを出さない")])
 
@@ -728,13 +735,17 @@ def watch_crash():
 
 def main():
     if any(a in ("-h", "--help", "/?") for a in sys.argv[1:]):   # 使い方だけ見せて終わる（前はサーバーを起動してしまっていた）
-        print(usage()); return
+        notify(usage()); return
     port = PORT
     if "--port" in sys.argv:
-        try: port = int(sys.argv[sys.argv.index("--port") + 1])
-        except (IndexError, ValueError): sys.exit(tt("--port のあとに番号を書いてください（例: --port 8770）"))
+        try:
+            port = int(sys.argv[sys.argv.index("--port") + 1])
+            if not 0 < port < 65536: raise ValueError
+        except (IndexError, ValueError): notify(tt("--port のあとに番号を書いてください（例: --port 8770）")); sys.exit(1)
     watch_crash()
-    os.makedirs(LOG_DIR, exist_ok=True)
+    if not os.path.isdir(LOG_DIR):   # exe の初回だけ、見本のログも写す（消した人には戻さない）
+        os.makedirs(LOG_DIR, exist_ok=True)
+        paths.seed(os.path.join("agent_logs", "sample_session.json"))
     paths.seed("thresholds.json")
     try:
         srv = Server((HOST, port), Handler); srv.daemon_threads = True
@@ -743,7 +754,7 @@ def main():
             if "--no-browser" not in sys.argv:
                 open_window(f"http://{HOST}:{port}/")
             return
-        notify(tt("ポート {port} はほかのアプリが使っています。  py observatory.py --port 8770  のように別の番号で起動してください。", port=port))
+        notify(tt("ポート {port} はほかのアプリが使っています。  {cmd} --port 8770  のように別の番号で起動してください。", port=port, cmd=CMD))
         sys.exit(1)
     threading.Thread(target=proc_worker, daemon=True).start()
     threading.Thread(target=sampler, daemon=True).start()
@@ -755,7 +766,7 @@ def main():
     if "--no-browser" not in sys.argv:
         threading.Timer(1.2, lambda: open_window(url)).start()
     tray = TRAY["t"] = Tray(url, srv) if sys.platform == "win32" and "--no-tray" not in sys.argv else None
-    stop_log(f"起動 port={port} {'pythonw' if sys.stdout is None or 'pythonw' in sys.executable.lower() else 'python'}")
+    stop_log(f"起動 port={port} {'exe' if paths.FROZEN else 'pythonw' if sys.stdout is None or 'pythonw' in sys.executable.lower() else 'python'}")
     try: srv.serve_forever()
     except KeyboardInterrupt: stop_log("終了: Ctrl+C")
     except BaseException as e:

@@ -5,6 +5,10 @@ v4 では 01〜27 の各項目が独立したウィンドウになり、自由�
 
 ## 起動（Windows）
 
+**Python を入れずに使う**: [Releases](../../releases/latest) の `KiyoObservatory-v4.zip` をダウンロードして広げ、中の `KiyoObservatory.exe` を開きます（Windows 10／11。使い方は中の「はじめに読んでください.txt」）。
+
+**Python で動かす**:
+
 1. このフォルダをPCの好きな場所に置く
 2. Pythonが入っていなければ https://www.python.org からインストールする（「Add python.exe to PATH」にチェック）
 3. `start_observatory.bat` をダブルクリックする

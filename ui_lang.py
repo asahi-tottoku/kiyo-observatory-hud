@@ -21,8 +21,8 @@ EN = {
     "止めるときは画面のメニューの「終了」か、この窓で Ctrl+C": "To stop: Quit in the on-screen menu, or Ctrl+C in this window",
     "{name} を開けなかったので、既定のブラウザで開きます:": "Could not open {name}, using the default browser:",
     "トレイのアイコンを作れませんでした:": "Could not create the tray icon:",
-    "ポート {port} はほかのアプリが使っています。  py observatory.py --port 8770  のように別の番号で起動してください。":
-        "Port {port} is used by another app. Start with another number, e.g.  py observatory.py --port 8770",
+    "ポート {port} はほかのアプリが使っています。  {cmd} --port 8770  のように別の番号で起動してください。":
+        "Port {port} is used by another app. Start with another number, e.g.  {cmd} --port 8770",
     "--port のあとに番号を書いてください（例: --port 8770）": "Put a number after --port (e.g. --port 8770)",
     "psutil が入っていません。  py -m pip install psutil  を実行してください。":
         "psutil is not installed. Run  py -m pip install psutil",
@@ -30,6 +30,7 @@ EN = {
         "psutil is not installed.\nDouble-click start_observatory.bat once to install it automatically.",
     "起動できませんでした:\n{err}\n\nstart_observatory.bat で起動すると詳しい様子が見えます。":
         "Could not start:\n{err}\n\nStart with start_observatory.bat to see the details.",
+    "起動できませんでした:\n{err}": "Could not start:\n{err}",
     "待ち受けの番号（既定 8766）": "port to listen on (default 8766)",
     "窓を自動で開かない": "do not open the window automatically",
     "Chrome の専用の窓でなく、いつものブラウザで開く": "open in the usual browser instead of a dedicated Chrome window",

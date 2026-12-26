@@ -435,12 +435,15 @@ EV_NAME = {12: ("起動", "boot"), 13: ("シャットダウン", "shutdown"), 42
 _ps_state = {"known": None, "usb_log": [], "ev": [], "pnp": []}
 
 
+POWERSHELL = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")   # PATH に頼らない
+
+
 def ps_watch():
     """PowerShell が止まっても、10 秒おいて起動し直す。observatory.py が終わると PowerShell も自分で終わる。"""
     if not IS_WIN: return
     env = dict(os.environ, KIYO_OWNER_PID=str(os.getpid()))
     while True:
-        proc = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS_SCRIPT], stdout=subprocess.PIPE,
+        proc = subprocess.Popen([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", PS_SCRIPT], stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=0x08000000, env=env)   # CREATE_NO_WINDOW
         atexit.register(lambda p=proc: p.poll() is None and p.kill())
         _ps_read(proc)

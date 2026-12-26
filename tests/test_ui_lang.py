@@ -39,7 +39,7 @@ class LangTest(unittest.TestCase):
         self.assertTrue(ui_lang.set_lang("en"))
         self.assertFalse(ui_lang.set_lang("en"))   # 同じなら書かない
         self.assertEqual(ui_lang.t("終了"), "Quit")
-        self.assertIn("8771", ui_lang.t("ポート {port} はほかのアプリが使っています。  py observatory.py --port 8770  のように別の番号で起動してください。", port=8771))
+        self.assertIn("8771", ui_lang.t("ポート {port} はほかのアプリが使っています。  {cmd} --port 8770  のように別の番号で起動してください。", port=8771, cmd="x"))
         self.assertEqual(ui_lang.t("表に無い文"), "表に無い文")
         ui_lang._cur["v"] = None   # 次の起動：ファイルから読む
         self.assertEqual(ui_lang.get(), "en")

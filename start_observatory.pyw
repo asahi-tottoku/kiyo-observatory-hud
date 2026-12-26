@@ -8,9 +8,11 @@ psutil が入っていないときは知らせの窓を出す（そのときは 
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-os.chdir(HERE)
-sys.path.insert(0, HERE)
+FROZEN = getattr(sys, "frozen", False)   # exe（tools/build_exe.py）でも、この同じファイルから始まる
+if not FROZEN:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    os.chdir(HERE)
+    sys.path.insert(0, HERE)
 from ui_lang import t  # noqa: E402  （画面で選んだ言語。前の起動で覚えたもの）
 
 
@@ -34,5 +36,6 @@ try:
 except SystemExit:
     raise
 except Exception as e:   # 黒い窓が無いので、思わぬ失敗も知らせの窓で見せる
-    notify(t("起動できませんでした:\n{err}\n\nstart_observatory.bat で起動すると詳しい様子が見えます。", err=f"{type(e).__name__}: {e}"))
+    err = f"{type(e).__name__}: {e}"
+    notify(t("起動できませんでした:\n{err}", err=err) if FROZEN else t("起動できませんでした:\n{err}\n\nstart_observatory.bat で起動すると詳しい様子が見えます。", err=err))
     sys.exit(1)
