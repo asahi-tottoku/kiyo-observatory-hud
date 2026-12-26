@@ -36,38 +36,6 @@ export const THEMES = {
     bracket: true,
     draw: {}
   },
-  blueprint: {
-    name: 'BLUEPRINT',
-    bg: '#0b2545',
-    panel: '#0d2a4f',
-    line: '#3e6e9e',
-    grid: '#123563',
-    text: '#eef5ff',
-    mute: '#8fb0d6',
-    normal: '#e8f1ff',
-    warn: '#ffd166',
-    crit: '#ff6b6b',
-    glow: 0.35,
-    node: 'square',
-    bracket: false,
-    draw: {}
-  },
-  minimal: {
-    name: 'MINIMAL',
-    bg: '#0e0f12',
-    panel: '#15171c',
-    line: '#2a2d35',
-    grid: null,
-    text: '#e6e6e6',
-    mute: '#7a7f8a',
-    normal: '#8ab4ff',
-    warn: '#f5b041',
-    crit: '#ff5c5c',
-    glow: 0.0,
-    node: 'circle',
-    bracket: false,
-    draw: {}
-  },
   // 描き方ごと差し替えるテーマ（07・10・11 の描画は web/themes/ にある。hi＝明るい文字、acc2＝差し色）。橙・赤は注意・危険だけに使う
   space: {
     name: 'HUBBLE',
@@ -161,24 +129,6 @@ export const THEMES = {
     draw: {}
   },
   // 2026-11-29 夜 追加の5テーマ（作者の見本画像）。真鍮は淡くして注意の橙と、紅葉の赤は使わずに危険の赤と紛れないようにした
-  clockwork: {
-    name: 'CLOCKWORK',
-    bg: '#070a12',
-    panel: '#0c1018',
-    line: '#3a3424',
-    grid: '#11141c',
-    text: '#f3ead2',
-    mute: '#9a917a',
-    hi: '#fff6dc',
-    acc2: '#8ff0ea',
-    normal: '#e9d9a6',
-    warn: '#ffb347',
-    crit: '#ff4d5e',
-    glow: 1.0,
-    node: 'square',
-    bracket: true,
-    draw: {}
-  },
   abyss: {
     name: 'ABYSS',
     bg: '#010a12',
@@ -215,25 +165,6 @@ export const THEMES = {
     bracket: true,
     draw: {}
   },
-  rain: {
-    name: 'GROTTO',
-    noScan: true,
-    bg: '#04080e',
-    panel: '#08101a',
-    line: '#1e3448',
-    grid: '#0a1520',
-    text: '#e8f2ff',
-    mute: '#7f98b0',
-    hi: '#eef6ff',
-    acc2: '#c9bcff',
-    normal: '#9fd4ff',
-    warn: '#ffb347',
-    crit: '#ff4d5e',
-    glow: 1.0,
-    node: 'circle',
-    bracket: true,
-    draw: {}
-  }, // 2026-11-29 雨の水面（ZEN の代わりの静かなテーマ）→ 同日、地底湖に描き直し
   fairy: {
     name: 'FAIRY',
     bg: '#02060b',

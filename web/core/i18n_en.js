@@ -392,7 +392,6 @@ export const EN = {
   '絵（web/themes/hanabi/）を読めません': 'Cannot load images (web/themes/hanabi/)',
   '絵（web/themes/japan/）を読めません': 'Cannot load images (web/themes/japan/)',
   '絵（web/themes/planetx/）を読めません': 'Cannot load images (web/themes/planetx/)',
-  '絵（web/themes/grotto/）を読めません': 'Cannot load images (web/themes/grotto/)',
   '絵を読めませんでした（web/themes/voyager/）': 'Could not load images (web/themes/voyager/)',
   '月の地図（web/themes/moon/）を読めません': 'Cannot load the moon map (web/themes/moon/)',
   // 凡例で何度も出る文
