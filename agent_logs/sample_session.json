@@ -1,0 +1,121 @@
+{
+  "session": "SAMPLE HUD設計",
+  "demo": true,
+  "date": "2026-11-29",
+  "source": "self-reported",
+  "note": "すべて見本（接続先の名前は架空）",
+  "orchestrator": "Opus",
+  "connectors": [
+    {
+      "id": "web",
+      "label": "WEB",
+      "name": "Web 検索"
+    },
+    {
+      "id": "files",
+      "label": "FILES",
+      "name": "書類棚"
+    },
+    {
+      "id": "notes",
+      "label": "NOTES",
+      "name": "メモ帳"
+    },
+    {
+      "id": "mail",
+      "label": "MAIL",
+      "name": "郵便受け"
+    },
+    {
+      "id": "calendar",
+      "label": "CALENDAR",
+      "name": "予定表"
+    },
+    {
+      "id": "board",
+      "label": "BOARD",
+      "name": "掲示板"
+    },
+    {
+      "id": "library",
+      "label": "LIBRARY",
+      "name": "図書室"
+    },
+    {
+      "id": "weather",
+      "label": "WEATHER",
+      "name": "天気"
+    }
+  ],
+  "events": [
+    {
+      "model": "Haiku",
+      "start": 0.0,
+      "end": 2.2,
+      "task": "search perfetto trace fmt",
+      "tokens_k": 3.1,
+      "ok": true,
+      "tools": [
+        "web"
+      ]
+    },
+    {
+      "model": "Sonnet",
+      "start": 1.0,
+      "end": 5.4,
+      "task": "draft HUD layout spec",
+      "tokens_k": 9.8,
+      "ok": false,
+      "tools": [
+        "files"
+      ]
+    },
+    {
+      "model": "Fable",
+      "start": 3.0,
+      "end": 6.6,
+      "task": "review design principles",
+      "tokens_k": 6.2,
+      "ok": true,
+      "tools": []
+    },
+    {
+      "model": "Sonnet",
+      "start": 6.0,
+      "end": 8.6,
+      "task": "retry HUD layout spec",
+      "tokens_k": 7.4,
+      "ok": true,
+      "tools": [
+        "files",
+        "notes"
+      ]
+    },
+    {
+      "model": "Haiku",
+      "start": 7.2,
+      "end": 8.3,
+      "task": "summarize session log",
+      "tokens_k": 1.4,
+      "ok": true,
+      "tools": [
+        "mail"
+      ]
+    },
+    {
+      "model": "Opus",
+      "start": 9.0,
+      "end": 11.4,
+      "task": "synthesize",
+      "tokens_k": 4.0,
+      "ok": true,
+      "tools": [
+        "board"
+      ]
+    }
+  ],
+  "synth": [
+    9.0,
+    11.4
+  ]
+}

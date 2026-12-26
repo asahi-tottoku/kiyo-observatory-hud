@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KIYO // OBSERVATORY</title>
+<!-- 画面の小さな印（ファイルを置かず、ブラウザが /favicon.ico を探して 404 になるのを防ぐ。2026-12-05） -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ccircle cx=%278%27 cy=%278%27 r=%276%27 fill=%27none%27 stroke=%27%2340e0ff%27 stroke-width=%272%27/%3E%3Ccircle cx=%278%27 cy=%278%27 r=%272%27 fill=%27%2340e0ff%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="head"></canvas>
+<button id="menubtn" title="メニュー（M キー / 画面の左端にマウスを寄せる）">≡</button>
+<div id="grid"><div id="sizer"></div><div id="ph"></div></div>
+<div id="scan"></div>
+<canvas id="fx"></canvas>
+<div id="edge"></div>
+<div id="edge-hint">メニュー：左上の ≡ ／ 画面の左端にマウス ／ M キー</div>
+<div id="spot"></div>
+
+<aside id="side">
+  <h3>MENU <span class="hint">M キー / 左端・右の境界をドラッグで広げる</span></h3>
+  <section class="fold" data-fold="theme" data-open>
+    <h4>テーマ <span class="hint">T キー</span></h4>
+    <div id="sd-themes"></div>
+  </section>
+  <section class="fold" data-fold="disp" data-open>
+    <h4>表示</h4>
+    <div class="sub">行にマウスを乗せると、その設定が効く場所が光ります</div>
+    <label>フォント <select id="s-font"></select></label>
+    <label>言語 / Language <select id="s-lang"></select></label>
+    <label data-pv="accent" title="線・文字・枠・グラフ・07 の点の、ふだんの色">基本色 <span><input type="checkbox" id="s-accent-on"> <input type="color" id="s-accent"></span></label>
+    <div class="sub" data-pv="accent">線・文字・枠・グラフのふだんの色（注意・危険の色は変わりません）</div>
+    <label data-pv="glow">光の強さ <span class="rng"><input type="range" id="s-glow" min="0" max="3" step="0.05"><b id="s-glow-v"></b></span></label>
+    <label data-pv="scan">走査線 <span class="rng"><input type="range" id="s-scan" min="0" max="1" step="0.05"><b id="s-scan-v"></b></span></label>
+    <label data-pv="particles">粒子 <input type="checkbox" id="s-particles"></label>
+    <div class="sub" data-pv="particles">07 の中を中心へ流れる点。処理の切り替え回数がふだんより多いと、速く・多く・明るくなります</div>
+    <label data-pv="standby">待機中のエージェント <input type="checkbox" id="s-standby"></label>
+    <div class="sub" data-pv="standby">オンにすると、10 ORBIT に動いていない子（Haiku・Sonnet・Fable・司令役と同じモデルの子「Opus S」）も「IDLE」として薄く出します。オフなら、司令役と実際に動いた子だけ</div>
+    <label title="タブを裏に回す・最小化すると受け取りを止め、裏の Python も1分に1回まで休む">裏に回したら休む <input type="checkbox" id="s-bgrest"></label>
+    <button id="s-reset-styles" class="wide">ウィンドウの色を初期化</button>
+    <button id="s-reset-views" class="wide">表示形式を初期化</button>
+    <button id="s-reset-all" class="wide">すべて初期化</button>
+  </section>
+  <section class="fold" data-fold="vyNeb">
+    <h4>VOYAGER の星雲</h4>
+    <div class="sub">07 の星雲をふだんは隠し、ランダムな順で一つずつ浮かべては消します（飾り）。新しい通信先ができると次が早まります。星雲は実際の大きさとは異なります</div>
+    <label>フェードイン（秒） <input type="number" data-vn="fin" min="0.1" max="20" step="0.1"></label>
+    <label>表示（秒） <input type="number" data-vn="hold" min="0" max="120" step="0.5"></label>
+    <label>フェードアウト（秒） <input type="number" data-vn="fout" min="0.1" max="20" step="0.1"></label>
+    <label>間隔の最短（秒） <input type="number" data-vn="gapMin" min="0" max="600" step="1"></label>
+    <label>間隔の最長（秒） <input type="number" data-vn="gapMax" min="0" max="600" step="1"></label>
+    <label>同時に出す数 <input type="number" data-vn="max" min="1" max="5" step="1"></label>
+    <label>いちばん濃いとき <input type="number" data-vn="alpha" min="0.05" max="1" step="0.05"></label>
+    <label>円の枠と名前を付ける <input type="checkbox" data-vn="ring"></label>
+    <label>間隔を CPU につなぐ <input type="checkbox" data-vn="cpu"></label>
+    <div class="sub">オンにすると、CPU が 10% 以下で最短、80% 以上で最長の間隔になります（その間はなめらかに）</div>
+  </section>
+  <section class="fold" data-fold="hbNeb">
+    <h4>HUBBLE の星雲</h4>
+    <div class="sub">07 の空を視野のまま流し、真ん中に来た星雲に照準を合わせると、ハッブルの写真が空の向こうから拡大して空と入れ替わります。フェードイン・アウトは写真が拡大・縮小する時間です（流れと見せ方は飾り。星雲の場所・写真は本物）</div>
+    <label>視野の流れる速さ（度／秒） <input type="number" data-hb="drift" min="0.02" max="3" step="0.02"></label>
+    <label>フェードイン（秒） <input type="number" data-hb="fin" min="0.1" max="20" step="0.1"></label>
+    <label>表示（秒） <input type="number" data-hb="hold" min="0" max="300" step="1"></label>
+    <label>フェードアウト（秒） <input type="number" data-hb="fout" min="0.1" max="20" step="0.1"></label>
+    <label>間隔（秒） <input type="number" data-hb="gap" min="0" max="600" step="1"></label>
+    <div class="sub">間隔＝星雲から戻ってから、次の星雲に反応するまでの最短。その間に通った星雲は見送ります</div>
+    <label>表示を CPU につなぐ <input type="checkbox" data-hb="cpu"></label>
+    <div class="sub">オンにすると、CPU が高いほど表示が短くなります（100% で 4 割）</div>
+  </section>
+  <section class="fold" data-fold="items" data-open>
+    <h4>項目 <span class="hint">オンで出現</span></h4>
+    <div id="sd-items"></div>
+  </section>
+  <section>
+    <h4>配置の記憶 <span class="hint">右クリック → 削除</span></h4>
+    <div class="line"><input id="sd-name" maxlength="40" placeholder="名前を付けて保存"><button id="sd-save">保存</button></div>
+    <div id="sd-saved"></div>
+    <div id="sd-pop" class="sd-pop"></div>
+    <button id="sd-default" class="wide">初期配置に戻す</button>
+  </section>
+  <div class="note">ウィンドウはタイトルをドラッグで移動、右・下・右下の境界をドラッグで大きさを変えます。<br>
+    タイトルの上で右クリック：色・透過率・統合。数値の上で右クリック：グラフ／メーター／オシロ。<br>
+    基本色を変えても、注意（橙系）と危険（赤系）の色はテーマのまま残ります。</div>
+  <section>
+    <h4>終了</h4>
+    <div class="sub">裏で動いている Python（データを集める係）ごと止めます。また使うときは、起動し直してください</div>
+    <button id="sd-quit" class="wide">OBSERVATORY を終了する</button>
+  </section>
+  <div id="sd-msg"></div>
+</aside>
+<div id="side-grip" title="ドラッグでメニューの幅を変える（文字も一緒に大きくなる）"></div>
+<div id="bye"><p>OBSERVATORY を終了しました。</p><p class="sub">この窓は閉じてかまいません。また使うときは、デスクトップのアイコンなどから起動してください。</p></div>
+<div id="ctx" class="pop"></div>
+<div id="confirm" class="pop"><p id="cf-msg"></p><div class="btns"><button id="cf-yes" class="danger">削除する</button><button id="cf-no">やめる</button></div></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

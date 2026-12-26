@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+history/
+agent_logs/*
+!agent_logs/sample*.json
+chrome-profile/
+edge-profile/

@@ -1,0 +1,222 @@
+/* KIYO // OBSERVATORY v4。色はテーマから main.js が CSS 変数に流し込む */
+:root { --bg: #05080d; --panel: #070d14; --line: #16283a; --grid: #0c141c; --text: #e1eef5; --mute: #6e8c9b; --accent: #39d0ff; --accent-a: rgba(57,208,255,.35);
+  --opus: #ffd27a; --font: Consolas, monospace; --head: 62px; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+body { background-color: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; }
+#head { position: fixed; left: 0; top: 0; width: 100%; height: var(--head); display: block; }
+#menubtn { position: fixed; left: 10px; top: 12px; z-index: 30; width: 28px; height: 26px; background: transparent; border: 1px solid var(--line);
+  color: var(--mute); font: 16px var(--font); line-height: 20px; cursor: pointer; padding: 0; }
+#menubtn:hover { color: var(--accent); border-color: var(--accent); }
+
+/* ---------- グリッドとウィンドウ ---------- */
+#grid { position: fixed; left: 0; right: 0; top: var(--head); bottom: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#sizer { width: 1px; }
+#ph { position: absolute; display: none; border: 1px dashed var(--accent); background: var(--accent-a); opacity: .35; pointer-events: none; z-index: 1; }
+.win { position: absolute; box-sizing: border-box; background: var(--wbg, var(--panel)); border: 1px solid var(--line); display: flex; flex-direction: column;
+  transition: left .16s ease, top .16s ease, width .16s ease, height .16s ease; z-index: 2; }
+.win.dragging { transition: none; z-index: 20; opacity: .92; box-shadow: 0 0 0 1px var(--accent), 0 10px 30px rgba(0,0,0,.5); }
+.win.born { animation: born .9s ease-out; }
+/* クリックで選んだウィンドウ（ホイールで中を送れる）。原因の枠（cause-w / cause-c）の色が先に勝つよう、その前に置く */
+.win.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* 注意・危険の原因のウィンドウ（core/alarm.js）。注意＝橙の枠がゆっくり脈打つ、危険＝赤の枠＋小さく揺れる */
+/* 脈打つ光は、細い光（::before）と広い光（::after）を最初から描いておき、濃さ（opacity）だけを入れ替えて動かす。
+   box-shadow の大きさそのものを動かすと毎フレーム描き直しになり、止めると描ける回数が 1 秒に約 46→57 回に増えた（2026-12-01）。
+   枠の線（0 0 0 1px / 2px）は動かないので .win に置く */
+.win.cause-w { box-shadow: 0 0 0 1px var(--warn); }
+.win.cause-c { box-shadow: 0 0 0 2px var(--crit); animation: shake .35s linear infinite; }
+.win.cause-w::before, .win.cause-w::after, .win.cause-c::before, .win.cause-c::after {
+  content: ''; position: absolute; inset: -1px; pointer-events: none; will-change: opacity; } /* -1px＝枠の太さ。光は枠の外側から出す */
+.win.cause-w::before { box-shadow: 0 0 6px var(--warn); animation: glow-a 2s ease-in-out infinite; }
+.win.cause-w::after { box-shadow: 0 0 18px var(--warn); animation: glow-b 2s ease-in-out infinite; }
+.win.cause-c::before { box-shadow: 0 0 10px var(--crit); animation: glow-a .9s ease-in-out infinite; }
+.win.cause-c::after { box-shadow: 0 0 28px var(--crit); animation: glow-b .9s ease-in-out infinite; }
+@keyframes glow-a { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes glow-b { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes shake { 0%, 100% { translate: 0 0; } 25% { translate: -2px 1px; } 50% { translate: 2px -1px; } 75% { translate: -1px -1px; } }
+@keyframes born { 0% { box-shadow: 0 0 0 2px var(--accent), 0 0 30px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.win canvas { flex: 1; min-height: 0; width: 100%; display: block; position: relative; z-index: 1; }
+.win video.under { position: absolute; z-index: 0; pointer-events: none; object-fit: fill; }   /* 絵の後ろの動画（draw.js の UNDER。SHUTTLE 2 の整備塔の開閉） */
+
+/* タイトル：番号タグ＋細い文字＋薄い区切り線。ホバーしたときだけ移動・× のハンドルを出す */
+.ttl { flex: none; height: calc(22px * var(--tfs, 1)); display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; margin: 0 6px; cursor: grab; user-select: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--tc, var(--line)) 55%, var(--line)); white-space: nowrap; overflow: hidden; font-family: var(--font); }
+.win.dragging .ttl { cursor: grabbing; }
+.tag { flex: none; font: bold calc(9px * var(--tfs, 1)) var(--font); line-height: calc(10px * var(--tfs, 1)); padding: 1px 3px; min-width: 13px; text-align: center; border: 1px solid; color: var(--tc, var(--accent)); }
+.tag.S { border-style: dashed; color: var(--opus); }
+.tag.D { color: var(--mute); }
+.tt { font: bold calc(12px * var(--tfs, 1)) var(--font); color: var(--tc, var(--accent)); letter-spacing: .02em; }
+.kS .tt { color: var(--tc, var(--opus)); }
+.kD .tt { color: var(--tc, var(--mute)); }
+.sub { font: calc(11px * var(--tfs, 1)) var(--font); color: var(--mute); overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.idl { display: none; flex: none; font: bold calc(10px * var(--tfs, 1)) var(--font); line-height: calc(11px * var(--tfs, 1)); padding: 1px 5px; border: 1px solid; color: var(--text); opacity: .8; }
+.win.idle .idl { display: block; }
+.dem { display: none; flex: none; font: bold calc(10px * var(--tfs, 1)) var(--font); line-height: calc(11px * var(--tfs, 1)); padding: 1px 5px; border: 1px solid; color: var(--text); opacity: .9; }
+.win.demo .dem { display: block; }
+.grip, .x { flex: none; color: var(--mute); opacity: 0; transition: opacity .15s; font-size: 12px; }
+.grip { margin-left: -6px; width: 0; overflow: visible; }
+.x { cursor: pointer; padding: 0 2px; font-size: 14px; }
+.x:hover { color: var(--accent); }
+.win:hover .grip, .win:hover .x, .win.dragging .grip { opacity: .9; }
+.win.bare { border-color: transparent; background: transparent; }
+.win.bare .ttl { position: absolute; right: 0; top: 0; height: 100%; border: 0; margin: 0; padding: 0 4px; z-index: 3; background: transparent; }
+.win.bare .ttl > :not(.x):not(.grip) { display: none; }
+.win.bare .grip { margin: 0; width: auto; }
+
+/* リサイズの境界（右・下・右下）。ホバーで細い線を出す */
+.rz { position: absolute; z-index: 4; }
+.rz-e { right: -4px; top: 22px; bottom: 8px; width: 8px; cursor: ew-resize; }
+.rz-w { left: -4px; top: 22px; bottom: 8px; width: 8px; cursor: ew-resize; }
+.rz-s { bottom: -4px; left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
+.rz-sw { left: -5px; bottom: -5px; width: 14px; height: 14px; cursor: nesw-resize; }
+.rz-se { right: -5px; bottom: -5px; width: 14px; height: 14px; cursor: nwse-resize; }
+.rz-e::after, .rz-w::after, .rz-s::after { content: ''; position: absolute; background: var(--accent); opacity: 0; transition: opacity .15s; }
+.rz-e::after, .rz-w::after { left: 3px; top: 0; bottom: 0; width: 2px; }
+.rz-s::after { top: 3px; left: 0; right: 0; height: 2px; }
+.rz-se::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 7px; height: 7px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); opacity: 0; transition: opacity .15s; }
+.rz:hover::after, .win.dragging .rz::after { opacity: .8; }
+.rz-sw::after { content: ''; position: absolute; left: 5px; bottom: 5px; width: 7px; height: 7px; border-left: 2px solid var(--accent); border-bottom: 2px solid var(--accent); opacity: 0; transition: opacity .15s; }
+.win:hover .rz-se::after, .win:hover .rz-sw::after { opacity: .5; }
+
+/* 最前面の効果レイヤー */
+#scan { position: fixed; inset: 0; pointer-events: none; z-index: 25; }   /* 走査線の止まった縞（CSS で1回だけ描く。流れる帯は #fx） */
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 25; }   /* 幅・高さを書かないと、拡大率 125% などの画面で canvas が元の画素数の大きさで出て、角の印がずれる */
+#edge { position: fixed; left: 0; top: var(--head); bottom: 0; width: 6px; z-index: 31; }
+/* 起動してから約7秒だけ、隠しメニューの場所（左端）を光らせて知らせる。動きは控えめに、マウスは通す */
+#edge::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--accent), transparent); opacity: 0; animation: edgehint 7s ease-out 1s 1 both; pointer-events: none; }
+/* 案内は見出しの帯の空いた所に出す（窓の真ん中に出すと 05 などのタイトルに重なった。2026-12-03） */
+#edge-hint { position: fixed; left: 520px; top: 33px; z-index: 31; white-space: nowrap; pointer-events: none; font: 12px var(--font); color: var(--accent); background: rgba(0,0,0,.6);
+  border: 1px solid var(--line); padding: 4px 8px; opacity: 0; animation: edgehint 7s ease-out 1s 1 both; }
+@keyframes edgehint { 0% { opacity: 0; } 10%, 70% { opacity: .9; } 100% { opacity: 0; } }
+#bye { display: none; position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.88); color: var(--accent); font: 16px var(--font);
+  flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+#bye .sub { font-size: 12px; color: var(--mute); }
+body.bye #bye { display: flex; }
+body.alarm-on #edge-hint { display: none; }   /* 警告の間は、ヘッダーの警告の箱と重ならないよう隠す */
+body.knows-menu #edge::after, body.knows-menu #edge-hint { display: none; }   /* 一度メニューを開いた人には出さない */
+
+/* ---------- 隠しメニュー ---------- */
+:root { --sf: 1.12; } /* メニューの文字の倍率（メニューの幅÷340。side.js が幅といっしょに書き換える） */
+#side { position: fixed; left: 0; top: 0; bottom: 0; width: var(--side-w, 380px); z-index: 40; box-sizing: border-box; padding: 14px 16px 30px; overflow-y: auto;
+  background: var(--panel); /* 不透明（2026-11-30 夜 作者。透けると後ろの文字と重なる） */ border-right: 1px solid var(--accent); box-shadow: 10px 0 40px rgba(0,0,0,.55);
+  transform: translateX(-104%); transition: transform .22s ease; color: var(--text); font: calc(14px * var(--sf)) 'Yu Gothic UI', Meiryo, sans-serif; scrollbar-width: thin; }
+#side.open { transform: none; }
+/* メニューの項目に乗せたとき、対応するウィンドウの位置を示す枠（メニューより手前に描くので、メニューの下にあっても見える） */
+#spot { position: fixed; display: none; pointer-events: none; z-index: 45; box-sizing: border-box; border: 2px solid var(--accent);
+  box-shadow: 0 0 14px var(--accent), inset 0 0 14px var(--accent-a); animation: spot 1s ease-in-out infinite; }
+@keyframes spot { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+.win.spot { box-shadow: 0 0 0 1px var(--accent), 0 0 24px var(--accent); }
+#side h3 { margin: 0 0 12px; font: bold calc(15px * var(--sf)) var(--font); color: var(--accent); letter-spacing: .1em; }
+#side h4 { margin: 0 0 10px; font: bold calc(13px * var(--sf)) var(--font); color: var(--accent); letter-spacing: .06em; }
+/* カテゴリーの区切り：少し間を空け、グレーの線で分ける */
+#side section { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(150,150,150,.4); }
+/* 折りたためる節（見出しをクリックで開閉。開き具合は CFG.fold に覚える） */
+#side section.fold > h4 { cursor: pointer; user-select: none; }
+#side section.fold > h4::before { content: "▸ "; }
+#side section.fold.open > h4::before { content: "▾ "; }
+#side section.fold:not(.open) > h4 { margin-bottom: 0; }
+#side section.fold:not(.open) > :not(h4) { display: none; }
+#side h3 + section { margin-top: 0; padding-top: 0; border-top: 0; }
+#side > .note { padding-top: 14px; margin-top: 18px; border-top: 1px solid rgba(150,150,150,.4); }
+.hint { float: right; font: calc(11px * var(--sf, 1)) var(--font); color: var(--mute); letter-spacing: 0; }
+/* 項目：番号・名前（最後の文字を右でそろえる）・チェックの 3 つを、左の列・右の列の 2 組で並べる */
+#sd-items { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto; gap: calc(5px * var(--sf)) calc(5px * var(--sf)); align-items: center; }
+#side .chk { display: contents; margin: 0; cursor: pointer; font: calc(12px * var(--sf)) var(--font); }
+.chk > * { cursor: pointer; }
+.chk .tag { font-size: calc(9.5px * var(--sf)); line-height: 1.2; min-width: calc(17px * var(--sf)); justify-self: start; }
+.chk .nm { text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: calc(12px * var(--sf)) var(--font); }
+.chk input { margin: 0 calc(6px * var(--sf)) 0 0; accent-color: var(--accent); width: calc(14px * var(--sf)); height: calc(14px * var(--sf)); }
+.chk:nth-child(odd) input { margin-right: calc(12px * var(--sf)); }
+.chk:hover .nm { color: var(--accent); }
+.chk .tag { color: var(--accent); }
+.chk.kS .tag { color: var(--opus); }
+#side label { display: flex; justify-content: space-between; align-items: center; margin: 7px 0; gap: 8px; }
+#side select, #side input[type=range], #side input:not([type]) { width: calc(150px * var(--sf)); background: var(--bg); color: inherit; border: 1px solid var(--line); font: inherit; padding: 2px 4px; }
+#side .line { display: flex; gap: 6px; }
+#side .line input { flex: 1; width: auto; }
+#side button { background: transparent; color: inherit; border: 1px solid var(--line); padding: 4px 8px; cursor: pointer; font: inherit; }
+#side button:hover, #side button.on { border-color: var(--accent); color: var(--accent); }
+#side button.wide { width: 100%; margin-top: 6px; }
+/* テーマ：3 列で並べ、今のテーマは塗りと左の印で示す（2026-12-01 デザイン評価の「直すとよい」） */
+#sd-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+#sd-themes button { padding: 4px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(12.5px * var(--sf)); }
+#sd-themes button.on { background: var(--accent-a); font-weight: bold; }
+#sd-themes button.on::before { content: '● '; font-size: .8em; }
+/* つまみ・チェック：テーマの基本色で、少し大きく */
+#side input[type=range] { accent-color: var(--accent); background: transparent; border: 0; padding: 0; height: calc(16px * var(--sf)); }
+#side input[type=number] { width: calc(64px * var(--sf)); background: var(--bg); color: inherit; border: 1px solid var(--line); font: inherit; padding: 2px 4px; }
+#side input[type=checkbox] { accent-color: var(--accent); width: calc(16px * var(--sf)); height: calc(16px * var(--sf)); }
+#sd-saved { margin: 8px 0 2px; }
+.saved { padding: 4px 8px; margin: 2px 0; border-left: 2px solid var(--line); cursor: pointer; font: calc(13px * var(--sf, 1)) var(--font); }
+.saved:hover { border-left-color: var(--accent); color: var(--accent); background: rgba(255,255,255,.04); }
+.note { color: var(--mute); font-size: calc(12px * var(--sf, 1)); margin-top: 10px; line-height: 1.6; }
+#sd-msg { position: sticky; bottom: 0; margin-top: 10px; padding: 6px 8px; border: 1px solid var(--accent); color: var(--accent); background: var(--panel); opacity: 0; transition: opacity .2s; font-size: calc(12px * var(--sf, 1)); }
+/* メニューの右の境界：ドラッグで幅を変える（文字も幅に合わせて大きくなる）。メニューが開いている間だけ出す */
+#side-grip { position: fixed; top: 0; bottom: 0; left: calc(var(--side-w, 380px) - 4px); width: 9px; z-index: 41; cursor: ew-resize; display: none; }
+#side.open + #side-grip { display: block; }
+#side-grip:hover, #side-grip.drag { background: linear-gradient(90deg, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
+body.side-resizing { cursor: ew-resize; user-select: none; }
+#sd-msg.show { opacity: 1; }
+
+/* ---------- 右クリックメニュー ---------- */
+.pop { position: fixed; z-index: 50; display: none; background: var(--panel); border: 1px solid var(--accent); color: var(--text);
+  font: 12px 'Yu Gothic UI', Meiryo, sans-serif; box-shadow: 0 0 24px rgba(0,0,0,.6); }
+#ctx { padding: 10px 6px 6px; width: 240px; box-sizing: border-box; }
+#ctx h4 { margin: 0 8px 8px; font: bold 12px var(--font); color: var(--accent); letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ctx .it { padding: 5px 10px; cursor: pointer; display: flex; justify-content: space-between; }
+#ctx .it:hover { background: rgba(255,255,255,.06); color: var(--accent); }
+#ctx .on { color: var(--accent); }
+#ctx .row { display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; gap: 8px; }
+#ctx .row select { width: 130px; background: var(--bg); color: inherit; border: 1px solid var(--line); }
+#ctx .row input[type=range] { width: 110px; }
+#ctx .row input[type=color] { width: 34px; height: 20px; padding: 0; border: 1px solid var(--line); background: none; vertical-align: middle; }
+#ctx button { background: transparent; color: var(--mute); border: 1px solid var(--line); font: 10px inherit; padding: 1px 5px; cursor: pointer; }
+#ctx .sep { border-top: 1px solid var(--line); margin: 6px 4px; }
+/* このウィンドウの意味（薄いグレーの仕切りの下。文字の大きさはウィンドウの中の文字に合わせる＝--afs） */
+#ctx .about-sep { border-top-color: rgba(160,160,160,.35); }
+#ctx .about { padding: 2px 10px 4px; font-size: var(--afs, 10px); line-height: 1.6; color: var(--mute); }
+#ctx .about .ah { color: var(--text, inherit); margin-bottom: 2px; }
+#ctx .about p { margin: 0 0 4px; }
+#ctx .about b { font-weight: normal; color: var(--accent); margin-right: .5em; }
+#ctx .mlist { margin: 2px 4px; }
+#ctx .mrow { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border: 1px solid transparent; cursor: grab; user-select: none; touch-action: none; }
+#ctx .mrow:hover { background: rgba(255,255,255,.06); }
+#ctx .mrow.drag { border-color: var(--accent); background: var(--accent-a); }
+#ctx .mrow .hd { cursor: grab; color: var(--mute); padding: 0 2px; user-select: none; touch-action: none; }
+#ctx .mrow.drag .hd { cursor: grabbing; color: var(--accent); }
+#ctx .mrow .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ctx .mrow button:hover { color: var(--accent); border-color: var(--accent); }
+#ctx .blist { max-height: 260px; overflow-y: auto; margin: 0 4px 4px 10px; border-left: 1px solid var(--line); scrollbar-width: thin; }
+#ctx .blist .it { padding: 4px 8px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+#ctx .note { margin: 2px 10px 4px; font-size: 10px; }
+
+/* 表示の設定：つまみの値・説明・ホバーで効く場所を光らせる行 */
+#side .rng { display: flex; align-items: center; gap: 6px; }
+#side .rng input[type=range] { width: calc(115px * var(--sf)); }
+#side .rng b { min-width: calc(40px * var(--sf)); white-space: nowrap; text-align: right; font-weight: normal; font-size: calc(12px * var(--sf)); color: var(--mute); }
+#side .sub { margin: -4px 0 8px; font-size: calc(11.5px * var(--sf)); color: var(--mute); line-height: 1.4; }
+#side [data-pv]:hover { color: var(--accent); }
+/* 保存した配置の右クリック → 小さな「削除」 */
+.saved.sel { border-left-color: var(--accent); color: var(--accent); }
+.sd-pop { display: none; position: absolute; z-index: 45; background: var(--panel); border: 1px solid var(--accent); padding: 2px; }
+.sd-pop button { border: none !important; color: var(--crit) !important; padding: 4px 14px !important; }
+.sd-pop button:hover { background: rgba(255,80,80,.12); }
+/* 削除の確認（HUD に合わせた箱） */
+#confirm { display: none; z-index: 60; width: 280px; padding: 14px 16px; box-sizing: border-box; border-color: var(--crit); }
+#confirm p { margin: 0 0 12px; line-height: 1.5; }
+#confirm .btns { display: flex; gap: 8px; justify-content: flex-end; }
+#confirm button { background: transparent; color: var(--text); border: 1px solid var(--line); padding: 5px 12px; cursor: pointer; font: inherit; }
+#confirm button:hover { border-color: var(--accent); color: var(--accent); }
+#confirm button.danger { border-color: var(--crit); color: var(--crit); }
+#confirm button.danger:hover { background: rgba(255,80,80,.12); }
+#ctx .fsv { font-weight: normal; font-size: 10px; color: var(--mute); display: inline-block; width: 34px; text-align: right; }
+#ctx .row span input[type=range] { width: 84px; vertical-align: middle; }
+
+/* テーマが窓に足すボタン（wm.js の actButton。例: SHUTTLE 07 の点火試験） */
+.w-act { position: absolute; left: calc(8px * var(--sf, 1)); bottom: calc(26px * var(--sf, 1)); z-index: 3; padding: 3px 9px; font: inherit; font-size: calc(11.5px * var(--sf, 1)); letter-spacing: .08em; color: #ffcf9a; background: rgba(10, 8, 6, .55); border: 1px solid rgba(255, 170, 90, .55); cursor: pointer; opacity: .75; transition: opacity .2s, background .2s; }
+.w-act:hover { opacity: 1; background: rgba(60, 30, 10, .7); }
+.w-act:disabled { cursor: default; opacity: .45; }
+.w-act.cool { color: #d6e6ff; border-color: rgba(170, 200, 255, .5); background: rgba(4, 8, 16, .55); }
+.w-act.cool:hover { background: rgba(20, 34, 60, .7); }
+.w-act.cool.on { opacity: 1; color: #fff8e0; border-color: rgba(255, 246, 210, .85); background: rgba(30, 44, 70, .8); } /* 押して開いているもの（FLOWER の虫の図鑑。2026-12-21） */
+.w-act.at { bottom: auto; transform: translateY(-50%); padding: 1px 7px; font-size: 10.5px; } /* 窓の中の文字の右隣に置くとき（SHUTTLE の点火試験。2026-12-07） */
