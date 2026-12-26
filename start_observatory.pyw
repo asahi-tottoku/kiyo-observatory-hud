@@ -9,7 +9,10 @@ import os
 import sys
 
 FROZEN = getattr(sys, "frozen", False)   # exe（tools/build_exe.py）でも、この同じファイルから始まる
-if not FROZEN:
+if FROZEN:   # 裏の PowerShell とブラウザが作業フォルダーを引き継ぐので、exe の場所から離れる（終了の直後でも exe のフォルダーを消せるように）
+    try: os.chdir(os.path.expanduser("~"))
+    except OSError: pass
+else:
     HERE = os.path.dirname(os.path.abspath(__file__))
     os.chdir(HERE)
     sys.path.insert(0, HERE)
