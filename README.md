@@ -135,7 +135,7 @@ OBSERVATORY は 127.0.0.1:8085 から読むだけで、外へは何も送りま�
 
 ## エージェントのログ（自己申告）
 
-`agent_logs/` に置いたJSONのうち、いちばん新しいものが10秒以内に読み込まれて、ループ再生されます。
+`agent_logs/`（exe で使うときは `%LOCALAPPDATA%\KiyoObservatory\agent_logs`）に置いたJSONのうち、いちばん新しいものが10秒以内に読み込まれて、ループ再生されます。
 セッションの終わりにClaudeへこう頼んでください。
 
 > このセッションでのサブエージェントの動きを、OBSERVATORY形式のJSONで書き出して
