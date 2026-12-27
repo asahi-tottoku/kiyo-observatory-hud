@@ -438,14 +438,31 @@ _ps_state = {"known": None, "usb_log": [], "ev": [], "pnp": []}
 POWERSHELL = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")   # PATH に頼らない
 
 
+_ps_run = {"proc": None, "stop": False}
+_ps_lock = threading.Lock()   # 終わる途中に新しい PowerShell を起動しないため
+
+
+def stop():
+    """常駐の PowerShell を止める。observatory.py が終わる直前に呼ぶ（os._exit は atexit を通らないので、ここで止めないと最大 60 秒残る）。"""
+    with _ps_lock:
+        _ps_run["stop"], proc = True, _ps_run["proc"]
+    if proc is None or proc.poll() is not None: return
+    try:
+        proc.kill()
+        proc.wait(3)
+    except (OSError, subprocess.TimeoutExpired):
+        pass   # 止められなくても、PowerShell は親がいないことに気づいて 60 秒以内に自分で終わる
+
+
 def ps_watch():
-    """PowerShell が止まっても、10 秒おいて起動し直す。observatory.py が終わると PowerShell も自分で終わる。"""
+    """PowerShell が止まっても、10 秒おいて起動し直す。ふだんは stop() で止める。observatory.py が落ちたときは PowerShell が自分で終わる。"""
     if not IS_WIN: return
     env = dict(os.environ, KIYO_OWNER_PID=str(os.getpid()))
     while True:
-        proc = subprocess.Popen([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", PS_SCRIPT], stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=0x08000000, env=env)   # CREATE_NO_WINDOW
-        atexit.register(lambda p=proc: p.poll() is None and p.kill())
+        with _ps_lock:
+            if _ps_run["stop"]: return
+            proc = _ps_run["proc"] = subprocess.Popen([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", PS_SCRIPT], stdout=subprocess.PIPE,
+                                                      stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=0x08000000, env=env)   # CREATE_NO_WINDOW
         _ps_read(proc)
         put("ps_ok", False)
         time.sleep(10)
@@ -539,6 +556,7 @@ def reboot_tick():
 def start():
     """observatory.py の main から1回だけ呼ぶ。"""
     if IS_WIN:
+        atexit.register(stop)   # 異常で終わるとき（os._exit を通らない）のため
         _loop(reboot_tick, 300.0, "reboot")
         _loop(pdh_tick, 1.0, "pdh")
         _loop(fg_tick, 1.0, "fg")

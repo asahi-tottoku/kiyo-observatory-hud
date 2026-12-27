@@ -18,7 +18,7 @@ v4 では 01〜27 の各項目が独立したウィンドウになり、自由�
 
 外部への送信はしません。待ち受けはこのPCの中（127.0.0.1）だけです。宛先の名前が 127.0.0.1／localhost でない問い合わせには答えません。
 
-- 自動テスト: `node --test tests/*.test.mjs` と `py -m unittest tests.test_activity tests.test_server tests.test_sampler tests.test_ui_lang tests.test_paths`。JS の整形は `npx prettier@3 --write "web/**/*.js"`（設定は .prettierrc）
+- 自動テスト: `node --test tests/*.test.mjs` と `py -m unittest tests.test_activity tests.test_server tests.test_stop tests.test_sampler tests.test_ui_lang tests.test_paths`。JS の整形は `npx prettier@3 --write "web/**/*.js"`（設定は .prettierrc）
 
 - 既定のポートは **8766** です。別の番号にしたいときは `py observatory.py --port 8770`。
 

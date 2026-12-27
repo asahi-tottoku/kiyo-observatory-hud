@@ -777,7 +777,8 @@ def main():
     stop_log("停止しました")
     try: print(tt("停止しました"))
     except OSError: pass   # 出力先が閉じている（起動した窓が先に閉じた）ときも止まる
-    os._exit(0)   # 残った裏の係（常駐の PowerShell の見張りなど）を待たずに必ず終わる
+    collectors.stop()   # 常駐の PowerShell を止める（os._exit では後始末が働かず、最大 60 秒残っていた）
+    os._exit(0)   # 残った裏の係を待たずに必ず終わる
 
 
 if __name__ == "__main__":
