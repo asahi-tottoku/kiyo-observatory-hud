@@ -21,6 +21,7 @@ import {
   sized,
   pal,
   glowDot,
+  softDot,
   label,
   legend,
   named,
@@ -397,15 +398,7 @@ function reflect(img, x, baseY, dw, dh, t, alpha, sy = 1, fall = 1.6, maxY = 1e9
   }
   ctx.restore();
 }
-function glow(x, y, r, col, a) {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, rgba(col, a));
-  g.addColorStop(1, rgba(col, 0));
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, 7);
-  ctx.fill();
-}
+const glow = (x, y, r, col, a) => softDot(x, y, r, col, a);
 
 /* ---------- 07 夜の池の蓮と眠る妖精（作者の見本の絵。2026-12-05） ---------- */
 /* 景色は見本の絵（design/fairy/scene.webp）から tools/fairy_scene_cut.py が札・凡例・光の粒・昇る光を消して切り抜いたもの
@@ -849,15 +842,18 @@ function sleepImg(n, S, fr, dw, dh, b) {
     g.filter = 'none';
     pondVeil(g, e.b.width, e.b.height);
     e.bkey = bkey;
+    e.ver = (e.ver || 0) + 1;
   }
   return e;
 }
 /* near＝真ん中の蓮より手前の分だけ描く（false なら奥の分）。dt＝前のコマからの秒（寝返りを進めるのは奥の分を描くときだけ） */
-/* 絵と同じ形の黒い影（solid の妖精用。1 枚を使い回す） */
-const solidBuf = { c: null };
-function solidShadow(img) {
-  let c = solidBuf.c;
-  if (!c || c.width !== img.width || c.height !== img.height) c = solidBuf.c = off(img.width, img.height);
+/* 絵と同じ形の黒い影（solid の妖精用）。E＝sleepImg の絵。絵が変わったとき（ver）だけ作り直す */
+function solidShadow(E) {
+  const img = E.b;
+  let c = E.shadow;
+  if (c && E.shadowVer === E.ver) return c;
+  if (!c || c.width !== img.width || c.height !== img.height) c = E.shadow = off(img.width, img.height);
+  E.shadowVer = E.ver;
   const g = c.getContext('2d');
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, c.width, c.height);
@@ -958,7 +954,7 @@ function sleepers(G, w, h, now, near, dt) {
     if (f.f) ctx.scale(-1, 1);
     if (f.solid) {
       // 後ろ（灯籠の光の筋）が透けないよう、黒い影を敷いてから描く（2026-12-20 作者「ランタンが付いている時に青い妖精に光がかからないように」）
-      const k2 = solidShadow(E.b);
+      const k2 = solidShadow(E);
       ctx.globalAlpha = 1;
       ctx.drawImage(k2, -ax - E.pad, -ay - E.pad);
       ctx.globalAlpha = dim;
@@ -1974,6 +1970,29 @@ function bedReflect(g, G, lift, lsway) {
     RH = Math.round(by * REFL_SY), // 映りの高さ（コマの px）
     fb = bed.fbuf || (bed.fbuf = off(BED.w, BED.h)),
     r = bed.rbuf || (bed.rbuf = off(BED.w, RH)),
+    // 映りの絵は、重ねるコマと濃さが前と同じなら作り直さない（ふだんの仰向けの間はずっと同じ。2026-12-27）
+    L = bedLayers(),
+    same = bed.rlay && !L.some(([im, i, a], n) => im !== bed.rlay[n][0] || i !== bed.rlay[n][1] || a !== bed.rlay[n][2]);
+  if (!same) {
+    bedReflectImg(fb, r, RH);
+    bed.rlay = L;
+  }
+  // 2026-12-20 作者「（蓮と映りの間の）隙間が気になる」: 前は浮き沈みで映りを逆へ動かしていたため、蓮が上がると間が開いた。
+  // 浮いている花の映りは根元に付いたまま動くので、蓮と同じ向きに動かし、上の端を蓮の根元の裏へ REFL_TUCK（コマの px）もぐらせる
+  const m = BED_K * G.s,
+    [px, py] = G.P(LX, BED_Y),
+    ry = py + lift - REFL_TUCK * m;
+  g.save();
+  g.globalAlpha = REFL_A;
+  g.drawImage(r, px + lsway - bx * m, ry, BED.w * m, RH * m);
+  g.globalCompositeOperation = 'lighter'; // 波の山（筋の明るい所）ほどきらめく
+  g.globalAlpha = REFL_GLINT;
+  g.drawImage(r, px + lsway - bx * m, ry, BED.w * m, RH * m);
+  g.restore();
+}
+/* 映りの絵（揺らす前）を r に作る。fb は今の蓮と妖精を重ねる下書き */
+function bedReflectImg(fb, r, RH) {
+  const [bx, by] = BED.base,
     rc = r.getContext('2d');
   bedCompose(fb.getContext('2d'));
   rc.setTransform(1, 0, 0, 1, 0, 0);
@@ -2020,18 +2039,6 @@ function bedReflect(g, G, lift, lsway) {
   mc.fillRect(0, 0, BED.w, REFL_TUCK + REFL_SOLID);
   rc.drawImage(mk, 0, 0);
   rc.globalCompositeOperation = 'source-over';
-  // 2026-12-20 作者「（蓮と映りの間の）隙間が気になる」: 前は浮き沈みで映りを逆へ動かしていたため、蓮が上がると間が開いた。
-  // 浮いている花の映りは根元に付いたまま動くので、蓮と同じ向きに動かし、上の端を蓮の根元の裏へ REFL_TUCK（コマの px）もぐらせる
-  const m = BED_K * G.s,
-    [px, py] = G.P(LX, BED_Y),
-    ry = py + lift - REFL_TUCK * m;
-  g.save();
-  g.globalAlpha = REFL_A;
-  g.drawImage(r, px + lsway - bx * m, ry, BED.w * m, RH * m);
-  g.globalCompositeOperation = 'lighter'; // 波の山（筋の明るい所）ほどきらめく
-  g.globalAlpha = REFL_GLINT;
-  g.drawImage(r, px + lsway - bx * m, ry, BED.w * m, RH * m);
-  g.restore();
 }
 /* ---------- 真ん中の蓮のまわりに浮かぶ睡蓮の葉（飾り。2026-12-19 作者「蓮の葉を周りに少し増やして」） ---------- */
 /* 葉は FIREFLY の池の写真の睡蓮の葉 4 枚（tools/fairy_pad_cut.py が pads.webp に切り抜く。枠は pads_spots.js）。
@@ -2225,6 +2232,7 @@ function waterPatch(x, y0, y1, hw) {
   const g = c.getContext('2d');
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, c.width, c.height);
+  // 写す元は描いている途中の画面。揺らした景色の絵（st.wv）から写すと軽いが、奥の桃色の蓮が写らず絵が変わる（2026-12-27）
   g.drawImage(ctx.canvas, (x - hw - hw * 2.4) * a + T.e, y0 * a + T.f, W, H, 0, 0, W, H);
   g.globalCompositeOperation = 'destination-in';
   const gx = g.createLinearGradient(0, 0, W, 0);

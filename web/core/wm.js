@@ -296,7 +296,11 @@ function actButton(w) {
     const lb = t(a.label()),
       busy = !!a.busy(),
       cls = 'w-act' + (a.cls ? ' ' + a.cls : ''); // cls＝見た目の種類（cool＝橙でない落ち着いた色。橙は注意と紛れるので火の見本だけ）
-    if (b.className !== cls) b.className = cls;
+    // 'at' は下で付けるので、比べるときは除く（含めて比べると、毎コマ外して付け直し、画面の配置の計算が毎回やり直しになる。2026-12-27）
+    if (b.baseCls !== cls) {
+      b.baseCls = cls;
+      b.className = cls + (b.classList.contains('at') ? ' at' : '');
+    }
     if (b.textContent !== lb) b.textContent = lb;
     if (b.title !== t(a.title)) b.title = t(a.title);
     if (b.disabled !== busy) b.disabled = busy;

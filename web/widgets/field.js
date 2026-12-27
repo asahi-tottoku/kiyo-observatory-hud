@@ -16,6 +16,47 @@ const particles = Array.from({ length: 280 }, () => ({
   ph: Math.random() * 7
 }));
 
+/* 通信先のひし形の影だけの絵（大きさは数種類しか無い）。1 つずつ shadowBlur を付けると、数だけぼかしの仕事になる（2026-12-27）。
+   色が移っている間（0.25 秒より短く使われた色）は null を返し、前のとおりその場で影を付ける */
+const EPS = { key: '', t0: 0, m: new Map() };
+function epShadow(s, col, fill, blur) {
+  const dpr = window.devicePixelRatio || 1,
+    key = `${col}|${fill}|${blur}|${dpr}`,
+    tm = performance.now();
+  if (EPS.key !== key) {
+    EPS.key = key;
+    EPS.t0 = tm;
+    EPS.m.clear();
+  }
+  if (tm - EPS.t0 < 250) return null;
+  let im = EPS.m.get(s);
+  if (!im) {
+    const r = Math.ceil(s * dpr + blur * 1.5) + 2,
+      n = r * 2,
+      c = new OffscreenCanvas(n, n),
+      g = c.getContext('2d');
+    // 形は絵の外に置き、影だけを絵の真ん中に落とす
+    g.shadowColor = col;
+    g.shadowBlur = blur;
+    g.shadowOffsetX = n * 2;
+    g.fillStyle = fill;
+    g.translate(r - n * 2, r);
+    g.beginPath();
+    diamond(g, 0, 0, s * dpr);
+    g.fill();
+    im = { c: c.transferToImageBitmap(), r: r / dpr };
+    EPS.m.set(s, im);
+  }
+  return im;
+}
+function diamond(g, x, y, s) {
+  g.moveTo(x, y - s);
+  g.lineTo(x + s, y);
+  g.lineTo(x, y + s);
+  g.lineTo(x - s, y);
+  g.closePath();
+}
+
 export function drawField(w, h, now, dt) {
   // 異常時に揺らすのは原因のウィンドウだけ（core/alarm.js と wm.js）。07 は原因のプロセスに輪を付ける
   const S = D.S,
@@ -237,12 +278,13 @@ export function drawField(w, h, now, dt) {
       const s = 2.5 + Math.min(3, Math.log2(1 + e.n));
       ctx.fillStyle = ac(0.85);
       glow(ac(), 6);
+      const sh = ctx.shadowBlur > 0 ? epShadow(s, ac(), ac(0.85), ctx.shadowBlur) : null;
+      if (sh) {
+        noglow();
+        ctx.drawImage(sh.c, e.x - sh.r, e.y - sh.r, sh.r * 2, sh.r * 2);
+      }
       ctx.beginPath();
-      ctx.moveTo(e.x, e.y - s);
-      ctx.lineTo(e.x + s, e.y);
-      ctx.lineTo(e.x, e.y + s);
-      ctx.lineTo(e.x - s, e.y);
-      ctx.closePath();
+      diamond(ctx, e.x, e.y, s);
       ctx.fill();
       noglow();
       if (i < ipN) {
@@ -343,25 +385,28 @@ export function drawField(w, h, now, dt) {
   ctx.beginPath();
   ctx.arc(CX, CY, c0, 0, 7);
   ctx.stroke();
+  // 弧 4 本と目盛り 36 本は、それぞれ 1 本の道筋にまとめて 1 回で引く（影つきの線は 1 本ごとにぼかしが要り、NEON の 07 の影の半分だった。2026-12-27）
   ctx.lineWidth = 3;
+  ctx.strokeStyle = ac(0.85);
+  ctx.beginPath();
   for (let i = 0; i < 4; i++) {
-    const a = rot.a + (i * Math.PI) / 2;
-    ctx.strokeStyle = ac(0.85);
-    ctx.beginPath();
-    ctx.arc(CX, CY, c0 * 1.45, a, a + 0.9);
-    ctx.stroke();
+    const a = rot.a + (i * Math.PI) / 2,
+      r = c0 * 1.45;
+    ctx.moveTo(CX + r * Math.cos(a), CY + r * Math.sin(a));
+    ctx.arc(CX, CY, r, a, a + 0.9);
   }
+  ctx.stroke();
   ctx.lineWidth = 1.2;
+  ctx.strokeStyle = ac(0.55);
+  ctx.beginPath();
   for (let i = 0; i < 36; i++) {
     const a = rot.b + (i * Math.PI * 2) / 36,
       r0 = c0 * 1.85,
       r1 = c0 * (i % 3 ? 1.95 : 2.1);
-    ctx.strokeStyle = ac(0.55);
-    ctx.beginPath();
     ctx.moveTo(CX + r0 * Math.cos(a), CY + r0 * Math.sin(a));
     ctx.lineTo(CX + r1 * Math.cos(a), CY + r1 * Math.sin(a));
-    ctx.stroke();
   }
+  ctx.stroke();
   ctx.fillStyle = rgba(PAL.text, 0.9);
   dot(CX, CY, 4 + 1.5 * load);
   noglow();

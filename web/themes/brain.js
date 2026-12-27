@@ -245,15 +245,16 @@ function d07(w, h, now, dt) {
   ctx.beginPath();
   ctx.arc(cx, cy, R1 * 1.19, 0, 7);
   ctx.stroke();
+  // 目盛り 72 本は 1 本の道筋にまとめて引く（影つきの線は 1 本ごとにぼかしが要る。2026-12-27）
+  ctx.beginPath();
   for (let i = 0; i < 72; i++) {
     const a = (i / 72) * 6.283 + st.tick * 0.4,
       l = (i % 6 ? 4 : 9) * s,
       r0 = R1 * 1.25;
-    ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
     ctx.lineTo(cx + Math.cos(a) * (r0 + l), cy + Math.sin(a) * (r0 + l));
-    ctx.stroke();
   }
+  ctx.stroke();
   ctx.restore();
   centerReadout(cx, cy, Math.max(0.5, Math.min(1.4, s * 1.25)), R1 * 1.25 + 9 * s + 2); // 数値を囲む円と、その外の目盛りの輪（R1×1.25＋9s まで）ごと避ける
   // 引き出し線（CPU の多い順。右クリック →「プロセス名」で数を変えられる）

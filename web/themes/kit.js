@@ -3,7 +3,7 @@
    数値はすべて D（実測）と D.sess（自己申告ログ）から取る。ダミーの値は使わない */
 import { CFG, TH, FONT, FS, glowK } from '../core/config.js';
 import { D, orbitSubs } from '../core/data.js';
-import { ctx } from '../core/draw.js';
+import { ctx, swapCtx } from '../core/draw.js';
 import { clamp, hash, rgba as rgbaU } from '../core/util.js';
 import { t } from '../core/i18n.js';
 
@@ -77,20 +77,110 @@ export function sized(key, w, h, build) {
   return e.c;
 }
 
+/* 丸いぼかしの光（中心が一番濃く、縁で消える）。形はいつも同じなので、色と大きさの段ごとに 1 度だけ絵を作り、濃さを変えてはり付ける。
+   その場でグラデーションを作ると、1 つずつ GPU の別の仕事になって重い（FAIRY の 07 は 1 コマに約 500 個。2026-12-27）。
+   mid＝半径の at（ふだん 1/4）の所の濃さ（中心を 1 として。0 なら縁までまっすぐ薄れる）、out＝そこから縁までの色（ふだんは中心と同じ）。
+   絵を作るのは同じ色と大きさが 0.25 秒より長く使われてから（注意・危険で色が移っている間は毎コマ色が変わるので、作らずその場で描く） */
+const SOFT = new Map(), // 色 → (大きさの段と mid → 絵)
+  SOFT_MAX = 160; // これより大きい光（画面の画素の半径）は数が少ないので、その場で描く
+export function softDot(x, y, r, color, a, mid = 0, at = 0.25, out = color) {
+  if (!(r > 0) || !(a > 0)) return;
+  const R = r * (window.devicePixelRatio || 1);
+  if (R <= SOFT_MAX && a <= 1 && (typeof color !== 'string' || color[0] === '#')) {
+    const q = Math.max(4, Math.ceil(Math.log2(R) * 2)), // 大きさの段（√2 倍ごと）。縮めて使うのは 7 割まで
+      ck =
+        typeof color !== 'string'
+          ? ((color[0] | 0) << 16) | ((color[1] | 0) << 8) | (color[2] | 0)
+          : out === color
+            ? color
+            : color + '|' + at + out,
+      key = q * 65536 + Math.round(mid * 65535),
+      now = performance.now();
+    let m = SOFT.get(ck);
+    if (!m) SOFT.set(ck, (m = new Map()));
+    let e = m.get(key);
+    if (!e) {
+      if (++softN > 600) softTrim(now);
+      m.set(key, (e = { t0: now, used: now, im: null }));
+    }
+    e.used = now;
+    if (!e.im && now - e.t0 > 250) e.im = softImg(color, Math.pow(2, q / 2), mid, at, out);
+    if (e.im) {
+      const ga = ctx.globalAlpha;
+      ctx.globalAlpha = ga * a;
+      ctx.drawImage(e.im, x - r, y - r, r * 2, r * 2);
+      ctx.globalAlpha = ga;
+      return;
+    }
+  }
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(color, a));
+  if (mid) g.addColorStop(at, rgba(out, a * mid));
+  g.addColorStop(1, rgba(out, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 7);
+  ctx.fill();
+}
+let softN = 0;
+// 5 秒使っていない絵を捨てる
+function softTrim(now) {
+  softN = 1;
+  for (const [ck, m] of SOFT) {
+    for (const [k, v] of m) if (now - v.used > 5000) m.delete(k);
+    softN += m.size;
+    if (!m.size) SOFT.delete(ck);
+  }
+}
+function softImg(color, R, mid, at, out) {
+  const n = Math.ceil(R) * 2,
+    c = new OffscreenCanvas(n, n),
+    g = c.getContext('2d'),
+    gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  gr.addColorStop(0, rgba(color, 1));
+  if (mid) gr.addColorStop(at, rgba(out, mid));
+  gr.addColorStop(1, rgba(out, 0));
+  g.fillStyle = gr;
+  g.fillRect(0, 0, n, n);
+  return c.transferToImageBitmap();
+}
+/* 動かない飾り（影つきの線など、描くのが重い物）を窓の大きさの透明な絵に 1 度だけ描き、毎コマはり付ける。
+   draw(k) は k 倍の濃さで描く関数、k＝今の濃さ（0〜1）、stamp＝見た目を決める値（色など。変わったら描き直す）。
+   色が移っている間（stamp が毎コマ変わる）は、絵を作らずにその場で描く。'lighter' で重ねる物に使う（2026-12-27） */
+const STILL = new Map();
+export function still(key, w, h, stamp, k, draw) {
+  const t = ctx.getTransform().a || 1,
+    W = Math.ceil(w * t),
+    H = Math.ceil(h * t),
+    s = `${W}x${H}|${t}|${stamp}`,
+    now = performance.now();
+  let e = STILL.get(key);
+  if (!e || e.s !== s) STILL.set(key, (e = { s, t0: now, im: null }));
+  if (!e.im && now - e.t0 > 250) {
+    const c = new OffscreenCanvas(W, H),
+      g = c.getContext('2d'),
+      p = swapCtx(g);
+    g.setTransform(t, 0, 0, t, 0, 0);
+    g.globalCompositeOperation = 'lighter';
+    try {
+      draw(1);
+    } finally {
+      swapCtx(p);
+    }
+    e.im = c.transferToImageBitmap();
+  }
+  if (!e.im) return draw(k);
+  ctx.save();
+  ctx.globalAlpha *= k;
+  ctx.drawImage(e.im, 0, 0, W / t, H / t);
+  ctx.restore();
+}
 /* 光る点。光の強さの設定（glowK）が 0 なら芯だけ */
 export function glowDot(x, y, r, color, a = 1) {
   const gk = Math.min(1.6, glowK() || 0),
     gr = r * (1 + 3 * Math.min(1, gk));
-  if (gk > 0.02) {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, gr);
-    g.addColorStop(0, rgba(color, 0.9 * a));
-    g.addColorStop(0.25, rgba(color, 0.35 * a * Math.min(1, gk)));
-    g.addColorStop(1, rgba(color, 0));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, gr, 0, 7);
-    ctx.fill();
-  } else {
+  if (gk > 0.02) softDot(x, y, gr, color, 0.9 * a, (0.35 * Math.min(1, gk)) / 0.9);
+  else {
     ctx.fillStyle = rgba(color, 0.8 * a);
     ctx.beginPath();
     ctx.arc(x, y, r, 0, 7);

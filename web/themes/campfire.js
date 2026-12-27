@@ -311,6 +311,10 @@ for (let n = 0; n < 256; n++) {
     c = RAMP[i].map((x, q) => x + (RAMP[i + 1][q] - x) * f);
   FLUT[n] = px4(c[0], c[1], c[2], 255);
 }
+// 炎の無い温度（表の始めの、色が同じ所）の上限。まわりのマスがどれもこれより低い所は、色を 1 つずつ引かずに地の色のままにする（2026-12-27）
+let cold = 1;
+while (cold < 256 && FLUT[cold] === FLUT[0]) cold++;
+const TCOLD = (cold / 196) * 0.999;
 // 炎の細かいゆらぎ（流体のマスより細かい模様。64×64 のくり返しを上へ流す）
 const NZ = new Float32Array(64 * 64 * 2);
 for (let y = 0; y < 64; y++)
@@ -349,6 +353,8 @@ const pick = topPicker(6),
     return px4(40 + 60 * lit, 38 + 34 * lit, 42 + 18 * lit, 0);
   }),
   TM = new Float32Array(N),
+  HOT0 = new Int16Array(NY),
+  HOT1 = new Int16Array(NY),
   st = { t: 0, acc: 0, Lf: 0.85, Ls: 0.85, sp: [], seed: 7, smoke: 0.4, asg: '', asgAt: -99 };
 // 薪 6 本（太い順）。プロセスはメモリの多い順に太い薪へ当てる（入れ替えは 8 秒に 1 回まで。顔ぶれが変わったときはすぐ）
 const SL = Object.keys(LOGAT).map((key, n) => ({ key, at: LOGAT[key], fx: SRCX[n], p: null, pid: 0, cpu: 0, ph: n * 1.7 }));
@@ -461,23 +467,42 @@ function d07(w, h, now, dt) {
     let sum = 0;
     for (let j = 0, q = 0; j < NY; j++) {
       const row = SMROW[j];
+      let h0 = NX,
+        h1 = -1; // この行で熱いマスの左と右の端
       for (let i = 0; i < NX; i++, q++) {
         const T = ia < 1 ? PT[q] * ib + TT[q] * ia : TT[q],
           S2 = ia < 1 ? PS[q] * ib + SS[q] * ia : SS[q];
         TM[q] = T;
         sum += T;
+        if (T >= TCOLD) {
+          if (i < h0) h0 = i;
+          h1 = i;
+        }
         const a = Math.round(Math.min(1, S2 * 0.35) * sm * (1 - Math.min(1, T * 1.6)));
         s32[q] = (row | ((a > 255 ? 255 : a < 0 ? 0 : a) << 24)) >>> 0;
       }
+      HOT0[j] = h0;
+      HOT1[j] = h1;
     }
     // 2 倍の細かさに広げてから色を引く（広げてから色にするので、炎のふちがぼやけない）。
     // 細かいゆらぎで引く場所を少しずらす（上ほど大きく＝舌の先がちらつく）
     const scr = Math.floor(st.t * 60) & 63;
-    for (let y = 0, q = 0; y < FY; y++) {
+    f32.fill(FLUT[0]);
+    for (let y = 0; y < FY; y++) {
       const gy0 = (y + 0.5) / UP - 0.5,
         amp = 0.25 + 1.1 * clamp(1 - y / (RB * UP)),
         nr = ((y + scr) & 63) * 64;
-      for (let x = 0; x < FX; x++, q++) {
+      // この行が引きうるマスの行（ゆらぎのずれの分まで）で、熱いマスのある横の範囲だけを塗る
+      let h0 = NX,
+        h1 = -1;
+      for (let j = Math.max(0, Math.floor(gy0 - amp * 0.6)), je = Math.min(NY - 1, Math.floor(gy0 + amp * 0.6) + 1); j <= je; j++) {
+        if (HOT0[j] < h0) h0 = HOT0[j];
+        if (HOT1[j] > h1) h1 = HOT1[j];
+      }
+      if (h1 < 0) continue;
+      const x0 = Math.max(0, Math.floor((h0 - amp - 1) * UP)),
+        x1 = Math.min(FX, Math.ceil((h1 + amp + 1) * UP) + 1);
+      for (let x = x0, q = y * FX + x0; x < x1; x++, q++) {
         const z = (nr + (x & 63)) * 2;
         let gx = (x + 0.5) / UP - 0.5 + NZ[z] * amp,
           gy = gy0 + NZ[z + 1] * amp * 0.6;

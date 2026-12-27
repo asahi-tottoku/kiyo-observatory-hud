@@ -33,6 +33,7 @@ import {
   placer,
   fnt,
   off,
+  softDot,
   causeSpot,
   causeDraw
 } from './kit.js';
@@ -1196,12 +1197,7 @@ function d07(w, h, now, dt) {
       a = (col ? 0.95 : 0.34 + 0.6 * cpu) * p.fade;
     if (x < -4 || x > w + 4 || y < -4 || y > h + 4) continue;
     at.set(p.o.pid, [x, y]);
-    const gr = ctx.createRadialGradient(x, y, 0, x, y, rr * 2.4);
-    gr.addColorStop(0, rgba(col || '#fff7df', a));
-    gr.addColorStop(0.45, rgba(col || '#f8ecc4', a * 0.5));
-    gr.addColorStop(1, rgba(col || '#f8ecc4', 0));
-    ctx.fillStyle = gr;
-    ctx.fillRect(x - rr * 2.4, y - rr * 2.4, rr * 4.8, rr * 4.8);
+    softDot(x, y, rr * 2.4, col || '#fff7df', a, 0.5, 0.45, col || '#f8ecc4');
   }
   ctx.restore();
 

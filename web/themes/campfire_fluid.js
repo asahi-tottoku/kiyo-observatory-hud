@@ -52,10 +52,54 @@ const u = new Float32Array(N),
   BY = new Float32Array(N),
   pr = new Float32Array(N),
   dv = new Float32Array(N),
-  cu = new Float32Array(N);
+  cu = new Float32Array(N),
+  QI = new Int32Array(N);
 const CW = (NX >> 1) + 2,
   CH = (NY >> 1) + 2,
   PSI = new Float32Array(CW * CH); // 渦の元（半分の細かさで計算）
+/* 渦の元の模様 vn(x·kx + ox, y) を 1 行ぶん out に入れる。x は列で決まるので、格子の番号となめらかさの重みは 1 度だけ計算しておき、
+   格子の乱数は行が変わったときだけ作り直す（答えは vn と同じ。1 マスごとに vn を呼ぶと乱数を 8 回ずつ作り直していた。2026-12-27） */
+function rowNoise(kx, ox) {
+  const I = new Int32Array(CW),
+    SX = new Float64Array(CW);
+  for (let c = 0; c < CW; c++) {
+    const x = c * 2 * kx + ox,
+      i = Math.floor(x),
+      fx = x - i;
+    I[c] = i;
+    SX[c] = fx * fx * (3 - 2 * fx);
+  }
+  const i0 = I[0],
+    n = I[CW - 1] - i0 + 2,
+    r0 = new Float64Array(n),
+    r1 = new Float64Array(n);
+  let at = NaN;
+  return (y, out) => {
+    const j = Math.floor(y),
+      fy = y - j,
+      sy = fy * fy * (3 - 2 * fy);
+    if (j !== at) {
+      for (let q = 0; q < n; q++) {
+        r0[q] = h2(i0 + q, j);
+        r1[q] = h2(i0 + q, j + 1);
+      }
+      at = j;
+    }
+    for (let c = 0; c < CW; c++) {
+      const q = I[c] - i0,
+        sx = SX[c],
+        a = r0[q],
+        b = r0[q + 1],
+        g = r1[q],
+        d = r1[q + 1];
+      out[c] = a + (b - a) * sx + (g - a + (a - b - g + d) * sx) * sy;
+    }
+  };
+}
+const big = rowNoise(0.06, 0),
+  fine = rowNoise(0.15, 9),
+  RB1 = new Float64Array(CW),
+  RF1 = new Float64Array(CW);
 export function sample(f, x, y) {
   x = Math.max(0.5, Math.min(NX - 1.5, x));
   y = Math.max(0.5, Math.min(NY - 1.5, y));
@@ -89,14 +133,20 @@ function project() {
       pr[k] = 0;
     }
   // 圧力：赤黒の順に解き、少し行き過ぎさせて早く収める（SOR。前の 14 回のふつうの解き方より、ずっと正確に収まる）
+  // （同じ色のマスは互いに読まないので、右どなりの値は次のマスの左どなりとして使い回せる。答えは 1 つずつ読むのと同じ。2026-12-27）
   for (let it = 0; it < PIT; it++) {
     for (let c = 0; c < 2; c++)
-      for (let j = 1; j < NY - 1; j++)
-        for (let i = 1 + ((j + c) & 1); i < NX - 1; i += 2) {
-          const k = j * NX + i,
-            p = pr[k];
-          pr[k] = p + 1.7 * ((dv[k] + pr[k - 1] + pr[k + 1] + pr[k - NX] + pr[k + NX]) * 0.25 - p);
+      for (let j = 1; j < NY - 1; j++) {
+        const e = j * NX + NX - 1;
+        let k = j * NX + 1 + ((j + c) & 1),
+          l = pr[k - 1];
+        for (; k < e; k += 2) {
+          const p = pr[k],
+            r = pr[k + 1];
+          pr[k] = p + 1.7 * ((dv[k] + l + r + pr[k - NX] + pr[k + NX]) * 0.25 - p);
+          l = r;
         }
+      }
     for (let j = 0; j < NY; j++) {
       pr[IX(0, j)] = pr[IX(1, j)];
       pr[IX(NX - 1, j)] = pr[IX(NX - 2, j)];
@@ -114,7 +164,8 @@ function project() {
     }
   bnd();
 }
-/* MacCormack 法で src を運んで dst へ（BX・BY は流れをさかのぼった場所。A1・A2 は作業用）。
+/* MacCormack 法で src を運んで dst へ（BX・BY は流れをさかのぼった場所、QI はその左上のマス。A1・A2 は作業用）。
+   1) は流れを運ぶときに一緒に済ませてある（A1。step の「さかのぼった場所から運ぶ」の所。2026-12-27）
    1) ふつうに運ぶ 2) 逆向きに運び直して誤差を見積もる 3) 誤差の半分を足し、元の 4 隅の範囲に収める */
 function bil(f, x, y) {
   x = x < 0.5 ? 0.5 : x > NX - 1.5 ? NX - 1.5 : x;
@@ -130,21 +181,12 @@ function advMC(dst, src) {
   for (let j = 1; j < NY - 1; j++)
     for (let i = 1; i < NX - 1; i++) {
       const k = j * NX + i;
-      A1[k] = bil(src, BX[k], BY[k]);
-    }
-  for (let j = 1; j < NY - 1; j++)
-    for (let i = 1; i < NX - 1; i++) {
-      const k = j * NX + i;
       A2[k] = bil(A1, 2 * i - BX[k], 2 * j - BY[k]);
     }
   for (let j = 1; j < NY - 1; j++)
     for (let i = 1; i < NX - 1; i++) {
-      const k = j * NX + i;
-      let x = BX[k],
-        y = BY[k];
-      x = x < 0.5 ? 0.5 : x > NX - 1.5 ? NX - 1.5 : x;
-      y = y < 0.5 ? 0.5 : y > NY - 1.5 ? NY - 1.5 : y;
-      const q = (y | 0) * NX + (x | 0),
+      const k = j * NX + i,
+        q = QI[k],
         f00 = src[q],
         f10 = src[q + 1],
         f01 = src[q + NX],
@@ -187,24 +229,25 @@ export function step(dt, t, src, pow) {
       if (j >= RB - 1) TT[k] = Math.max(TT[k], colB[i]); // 熾火は着火温度より熱い（むらあり）
     }
   // 燃える：着火温度（0.2）を超えた所で燃料が熱とすすになる
+  const full = 1 - Math.exp(-dt); // 燃え切る割合（ig が 1 のとき）
   for (let k = NX; k < N - NX; k++) {
     const y = Y[k];
     if (y < 1e-4) continue;
     const T = TT[k],
       ig = T < 0.14 ? 0 : T > 0.28 ? 1 : (T - 0.14) / 0.14;
     if (!ig) continue;
-    const r = y * (1 - Math.exp(-dt * 1.0 * ig)); // 燃え方をゆっくりに（2026-12-05 2.8→1.0。燃料が高くまで運ばれ、舌が長く伸びる）
+    const r = y * (ig === 1 ? full : 1 - Math.exp(-dt * 1.0 * ig)); // 燃え方をゆっくりに（2026-12-05 2.8→1.0。燃料が高くまで運ばれ、舌が長く伸びる）
     Y[k] = y - r;
     TT[k] = Math.min(1.08, T + r * 1.8);
     S[k] += r * 0.12;
   }
   // 上へ流れる細かい渦（カールノイズ。2 つの大きさを重ねる）
-  for (let cj = 0; cj < CH; cj++)
-    for (let ci = 0; ci < CW; ci++) {
-      const x = ci * 2,
-        y = cj * 2 + t * 38; // 模様が上へ流れる（炎といっしょに昇る）
-      PSI[cj * CW + ci] = 0.55 * vn(x * 0.06, y * 0.06 + t * 0.4) + 0.6 * vn(x * 0.15 + 9, y * 0.15 - t * 0.9); // 大きなうねりは弱く（横へ大きくしならない）、細かいゆらぎを主に
-    }
+  for (let cj = 0; cj < CH; cj++) {
+    const y = cj * 2 + t * 38; // 模様が上へ流れる（炎といっしょに昇る）
+    big(y * 0.06 + t * 0.4, RB1);
+    fine(y * 0.15 - t * 0.9, RF1);
+    for (let ci = 0; ci < CW; ci++) PSI[cj * CW + ci] = 0.55 * RB1[ci] + 0.6 * RF1[ci]; // 大きなうねりは弱く（横へ大きくしならない）、細かいゆらぎを主に
+  }
   const bq = dt * 95, // 浮力
     tq = dt * 380, // 渦の強さ（前は 520。せわしなさを抑える）
     dmp = Math.exp(-dt * 0.25); // 空気の抵抗（歩幅によらず同じ弱まり方）
@@ -242,7 +285,7 @@ export function step(dt, t, src, pow) {
       v[k] -= gx * w;
     }
   bnd();
-  // 流れをさかのぼった場所
+  // 流れをさかのぼった場所から運ぶ
   for (let j = 1; j < NY - 1; j++)
     for (let i = 1; i < NX - 1; i++) {
       const k = j * NX + i;
@@ -269,7 +312,11 @@ export function step(dt, t, src, pow) {
         w00 = (1 - a) * (1 - b),
         w10 = a * (1 - b),
         w01 = (1 - a) * b,
-        w11 = a * b;
+        w11 = a * b,
+        t0 = T0[q],
+        t2 = T0[q + NX];
+      QI[k] = q;
+      A1[k] = (t0 * (1 - a) + T0[q + 1] * a) * (1 - b) + (t2 * (1 - a) + T0[q + NX + 1] * a) * b; // 熱を運ぶ 1)（advMC）
       u[k] = u0[q] * w00 + u0[q + 1] * w10 + u0[q + NX] * w01 + u0[q + NX + 1] * w11;
       v[k] = v0[q] * w00 + v0[q + 1] * w10 + v0[q + NX] * w01 + v0[q + NX + 1] * w11;
       S[k] = S0[q] * w00 + S0[q + 1] * w10 + S0[q + NX] * w01 + S0[q + NX + 1] * w11;

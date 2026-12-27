@@ -17,7 +17,6 @@ import {
   drawSteam,
   drawBack,
   drawAir,
-  drawPuffs,
   newWorld,
   stepWorld,
   drawWorld,
@@ -43,6 +42,28 @@ if (typeof Image !== 'undefined')
     loadFor('steamclock', im, new URL(`./steamclock/${n}.webp`, import.meta.url).href);
   }
 const ready = () => got === NAMES.length;
+/* 湯気の玉。steam.js の drawPuffs と同じ見た目を、作っておいた 1 枚の絵で描く
+   （玉ごとにぼかしのグラデーションを作ると 1 コマに約 150 個になって重い。写し元の steam.js は変えない。2026-12-27） */
+let puffC = null;
+function drawPuffs(g, list) {
+  if (!list.length) return;
+  if (!puffC) {
+    const c = new OffscreenCanvas(256, 256),
+      q = c.getContext('2d'),
+      r = q.createRadialGradient(128, 128, 0, 128, 128, 128);
+    r.addColorStop(0, 'rgb(205,194,172)');
+    r.addColorStop(1, 'rgba(205,194,172,0)');
+    q.fillStyle = r;
+    q.fillRect(0, 0, 256, 256);
+    puffC = c.transferToImageBitmap();
+  }
+  const ga = g.globalAlpha;
+  for (const p of list) {
+    g.globalAlpha = ga * Math.max(0, Math.min(1, p.o * Math.min(1, p.a * 3) * (1 - p.a / p.life)));
+    g.drawImage(puffC, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+  }
+  g.globalAlpha = ga;
+}
 /* 歩く人はたまにだけ（12-24 作者）。休み 4〜10 分のあと、1 人（ときどき 2 人）が下の闇から梯子や昇降機で上がってきて、
    1.5〜3 分歩き回ったら、下の闇へ戻ったところで消える（闇の中なので、出入りは目に見えない） */
 const rnd = (a, b) => a + Math.random() * (b - a);

@@ -13,6 +13,7 @@ import {
   off,
   makeNoise,
   sized,
+  still,
   glowDot,
   spikes,
   label,
@@ -205,9 +206,24 @@ function lotus(x, y, s, a = 1) {
   ctx.restore();
 }
 /* 床の光の輪（飾り。点線の輪だけ回る） */
-function floor(x, y, R, t) {
+function floor(x, y, R, t, w, h) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  still('tr-floor', w, h, `${x},${y},${R},${rgba(C.base, 1)},${rgba(GOLD, 1)}`, 1, () => floorStill(x, y, R));
+  ctx.shadowColor = rgba(C.base, 1);
+  ctx.shadowBlur = 10;
+  ctx.lineWidth = 1.1;
+  ctx.setLineDash([2, 7]);
+  ctx.lineDashOffset = t * 20;
+  ctx.strokeStyle = rgba(GOLD, 0.5);
+  ctx.beginPath();
+  ctx.ellipse(x, y, R * 0.45, R * 0.45 * 0.18, 0, 0, 7);
+  ctx.stroke();
+  ctx.restore();
+}
+// 床の光の、動かない分
+function floorStill(x, y, R) {
+  ctx.save();
   const fl = ctx.createRadialGradient(x, y, 0, x, y, R);
   fl.addColorStop(0, 'rgba(255,240,210,.5)');
   fl.addColorStop(0.3, 'rgba(150,120,255,.18)');
@@ -229,12 +245,6 @@ function floor(x, y, R, t) {
     ctx.ellipse(x, y, R * f, R * f * 0.18, 0, 0, 7);
     ctx.stroke();
   });
-  ctx.setLineDash([2, 7]);
-  ctx.lineDashOffset = t * 20;
-  ctx.strokeStyle = rgba(GOLD, 0.5);
-  ctx.beginPath();
-  ctx.ellipse(x, y, R * 0.45, R * 0.45 * 0.18, 0, 0, 7);
-  ctx.stroke();
   ctx.restore();
 }
 
@@ -268,20 +278,22 @@ function d07(w, h, now, dt) {
   // 大きな輪と横に広がる軌道（飾り）。光の強さは CPU（実測）で少し変わる
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.shadowColor = rgba(C.base, 1);
-  ctx.shadowBlur = 12;
-  [
-    [1, 0.55, 2],
-    [1.06, 0.3, 1],
-    [0.93, 0.2, 1]
-  ].forEach(([f, al, lw]) => {
-    ctx.strokeStyle = rgba(C.base, al * (0.7 + 0.3 * load));
-    ctx.lineWidth = lw;
-    ctx.beginPath();
-    ctx.ellipse(ringC[0], ringC[1], RR * f * 0.9, RR * f, 0, 0, 7);
-    ctx.stroke();
+  still('tr-ring', w, h, rgba(C.base, 1), 0.7 + 0.3 * Math.min(1, load), k => {
+    ctx.shadowColor = rgba(C.base, 1);
+    ctx.shadowBlur = 12;
+    [
+      [1, 0.55, 2],
+      [1.06, 0.3, 1],
+      [0.93, 0.2, 1]
+    ].forEach(([f, al, lw]) => {
+      ctx.strokeStyle = rgba(C.base, al * k);
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.ellipse(ringC[0], ringC[1], RR * f * 0.9, RR * f, 0, 0, 7);
+      ctx.stroke();
+    });
+    ctx.shadowBlur = 0;
   });
-  ctx.shadowBlur = 0;
   [
     [1.45, 0.2],
     [1.75, 0.16],
@@ -310,7 +322,7 @@ function d07(w, h, now, dt) {
     ctx.stroke();
     ctx.restore();
   });
-  floor(rootP[0], rootP[1] + 18 * s, 420 * s, now);
+  floor(rootP[0], rootP[1] + 18 * s, 420 * s, now, w, h);
   // 上位10（CPU の多い順。2秒ごとに並べ直す。毎フレーム並べると札がちらつくため）
   const all = procs(now).filter(p => p.fade > 0);
   if (now - st.rankT > 2) {
@@ -352,20 +364,25 @@ function d07(w, h, now, dt) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
-  PATHS.forEach(([a, b]) => {
-    const A = node(a),
-      B = node(b),
-      mid = (a === 0 && b === 3) || (a === 3 && b === 6) || (a === 6 && b === 9) || b === 10;
-    ctx.strokeStyle = rgba(C.base, mid ? 0.55 + 0.25 * Math.min(1, kr / 2) : 0.5);
-    ctx.lineWidth = mid ? 3 * s + 1 : 2 * s + 0.6;
-    ctx.shadowColor = rgba(C.base, 1);
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.moveTo(...A);
-    ctx.lineTo(...B);
-    ctx.stroke();
-  });
-  ctx.shadowBlur = 0;
+  // 中央の柱（明るさが変わる）と、ほかの道（変わらない）を別々の絵にする
+  const midP = ([a, b]) => (a === 0 && b === 3) || (a === 3 && b === 6) || (a === 6 && b === 9) || b === 10,
+    paths = (mid, al) => {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(C.base, al);
+      ctx.lineWidth = mid ? 3 * s + 1 : 2 * s + 0.6;
+      ctx.shadowColor = rgba(C.base, 1);
+      ctx.shadowBlur = 10;
+      for (const q of PATHS) {
+        if (midP(q) !== mid) continue;
+        ctx.beginPath();
+        ctx.moveTo(...node(q[0]));
+        ctx.lineTo(...node(q[1]));
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+    };
+  still('tr-side', w, h, rgba(C.base, 1), 1, k => paths(false, 0.5 * k));
+  still('tr-mid', w, h, rgba(C.base, 1), (0.55 + 0.25 * Math.min(1, kr / 2)) / 0.8, k => paths(true, 0.8 * k));
   // 柱：根から天へ上る光（処理の切り替えの比に連動）
   const top0 = node(0);
   const bg = ctx.createLinearGradient(0, top0[1] - 80 * s, 0, rootP[1]);
@@ -392,7 +409,10 @@ function d07(w, h, now, dt) {
   });
   ctx.restore();
   // 根の蓮と、PC 全体の CPU
-  lotus(rootP[0], rootP[1] + 30 * s, s * 1.15);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  still('tr-lotus', w, h, '', 1, () => lotus(rootP[0], rootP[1] + 30 * s, s * 1.15));
+  ctx.restore();
   ctx.save();
   const R1 = 44 * Math.max(0.55, s),
     dg = ctx.createRadialGradient(...rootP, 0, ...rootP, R1);

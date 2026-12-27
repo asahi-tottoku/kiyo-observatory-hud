@@ -32,10 +32,14 @@ function fit() {
 addEventListener('resize', fit);
 
 const cssLast = new Map();
-function setCssVars() {
+let cssAt = -1; // 最後に書き換えた時刻
+/* 根の色を書き換えると、画面の部品すべて（約 700 個）の見た目の計算をし直すので、注意・危険で色が移っている間は 1 秒に 10 回までにする
+   （1 回だけの変更はすぐ書く。2026-12-27） */
+function setCssVars(now = 0) {
+  if (now && now - cssAt < 0.1) return;
   const th = TH(),
     root = document.documentElement.style,
-    st = { setProperty: (k, v) => cssLast.get(k) !== v && (cssLast.set(k, v), root.setProperty(k, v)) }; // 変わったものだけ書く（2026-12-02）
+    st = { setProperty: (k, v) => cssLast.get(k) !== v && (cssLast.set(k, v), root.setProperty(k, v), (cssAt = now)) }; // 変わったものだけ書く（2026-12-02）
   st.setProperty('--accent', ac());
   st.setProperty('--accent-a', ac(0.35));
   st.setProperty('--panel', th.panel);
@@ -338,7 +342,7 @@ function frame() {
   try {
     // 値のならしと警告の色は実際に過ぎた時間で進める（描く回数が減っても遅れない。2 秒で頭打ち。2026-12-04 レビュー役の指摘）
     tick(now, Math.min(2, raw));
-    setCssVars();
+    setCssVars(now);
     drawHead(now);
     renderAll(now, dt);
     drawFx(now);
